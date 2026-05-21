@@ -474,63 +474,160 @@ def generate_pdf(top3: list[dict], amenities: list[str], city: str, max_price: i
 # CLI
 # ──────────────────────────────────────────────
 
-def parse_args():
-    parser = argparse.ArgumentParser(
-        description="🏠  Apartment Hunter CLI — Powered by Ollama + Gemma 4",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Examples:
-  python apartment_hunter.py --city houston --max-price 1800 --amenities "gym,parking,in-unit laundry,pet friendly"
-  python apartment_hunter.py --city austin --min-price 900 --max-price 1500 --bedrooms 2 --amenities "pool,dishwasher"
-        """,
-    )
-    parser.add_argument("--city", required=True, help="Craigslist city subdomain (e.g. houston, austin, dallas)")
-    parser.add_argument("--max-price", type=int, required=True, help="Maximum monthly rent ($)")
-    parser.add_argument("--min-price", type=int, default=0, help="Minimum monthly rent (default: 0)")
-    parser.add_argument("--bedrooms", type=int, default=None, help="Number of bedrooms (optional)")
-    parser.add_argument("--amenities", required=True, help="Comma-separated list of desired amenities")
-    parser.add_argument("--model", default="gemma3:4b", help="Ollama model to use (default: gemma3:4b)")
-    parser.add_argument("--output", default="apartment_report.pdf", help="Output PDF filename (default: apartment_report.pdf)")
-    parser.add_argument("--limit", type=int, default=20, help="Max listings to scrape (default: 20)")
-    return parser.parse_args()
+def extract_price_value(price_str: str) -> int | None:
+    """Pull a numeric dollar amount out of a price string like '$1,450/mo'."""
+    cleaned = re.sub(r"[^\d]", "", price_str.split("/")[0])
+    return int(cleaned) if cleaned else None
+
+
+def filter_by_budget(listings: list[dict], max_price: int, min_price: int) -> list[dict]:
+    """Hard filter — remove any listing whose price exceeds the budget."""
+    filtered = []
+    removed = 0
+    for l in listings:
+        price_val = extract_price_value(l.get("price", ""))
+        if price_val is None:
+            filtered.append(l)  # keep listings with unparseable price
+        elif min_price <= price_val <= max_price:
+            filtered.append(l)
+        else:
+            removed += 1
+    if removed:
+        print(f"   💰  Filtered out {removed} listing(s) outside your budget.")
+    return filtered
+
+
+def prompt_user() -> dict:
+    """Interactive prompts — walk the user through all inputs."""
+    print("\n" + "═" * 55)
+    print("  🏠  APARTMENT HUNTER CLI")
+    print("  Powered by Ollama + Gemma 4")
+    print("═" * 55 + "\n")
+
+    # City
+    city = input("📍  What city are you looking in? (e.g. houston, austin, dallas): ").strip().lower()
+    while not city:
+        city = input("    Please enter a city: ").strip().lower()
+
+    # Min price
+    while True:
+        min_raw = input("💵  Minimum budget per month? (press Enter to skip): ").strip()
+        if min_raw == "":
+            min_price = 0
+            break
+        min_clean = re.sub(r"[^\d]", "", min_raw)
+        if min_clean:
+            min_price = int(min_clean)
+            break
+        print("    Please enter a valid number.")
+
+    # Max price
+    while True:
+        max_raw = input("💵  Maximum budget per month? (e.g. 1800): ").strip()
+        max_clean = re.sub(r"[^\d]", "", max_raw)
+        if max_clean:
+            max_price = int(max_clean)
+            if max_price >= min_price:
+                break
+            print(f"    Max must be at least ${min_price:,}.")
+        else:
+            print("    Please enter a valid number.")
+
+    # Bedrooms
+    while True:
+        bed_raw = input("🛏   How many bedrooms? (press Enter for any): ").strip()
+        if bed_raw == "":
+            bedrooms = None
+            break
+        bed_clean = re.sub(r"[^\d]", "", bed_raw)
+        if bed_clean:
+            bedrooms = int(bed_clean)
+            break
+        print("    Please enter a valid number.")
+
+    # Amenities
+    print("\n🏊  What amenities are you looking for?")
+    print("    Enter them separated by commas.")
+    print("    Example: gym, parking, in-unit laundry, pet friendly, pool\n")
+    while True:
+        amenities_raw = input("    Amenities: ").strip()
+        amenities = [a.strip() for a in amenities_raw.split(",") if a.strip()]
+        if amenities:
+            break
+        print("    Please enter at least one amenity.")
+
+    # Model
+    print(f"\n🤖  Ollama model to use? (press Enter for default: gemma4:e4b): ", end="")
+    model_raw = input("").strip()
+    model = model_raw if model_raw else "gemma4:e4b"
+
+    # Output filename
+    print(f"📄  Output PDF filename? (press Enter for default: apartment_report.pdf): ", end="")
+    output_raw = input("").strip()
+    output = output_raw if output_raw else "apartment_report.pdf"
+    if not output.endswith(".pdf"):
+        output += ".pdf"
+
+    return {
+        "city": city,
+        "min_price": min_price,
+        "max_price": max_price,
+        "bedrooms": bedrooms,
+        "amenities": amenities,
+        "model": model,
+        "output": output,
+    }
 
 
 def main():
-    args = parse_args()
-    amenities = [a.strip() for a in args.amenities.split(",") if a.strip()]
+    config = prompt_user()
 
     print("\n" + "═" * 55)
-    print("  🏠  APARTMENT HUNTER CLI")
-    print("═" * 55)
-    print(f"  City       : {args.city}")
-    print(f"  Budget     : ${args.min_price:,} – ${args.max_price:,}/mo")
-    print(f"  Bedrooms   : {args.bedrooms if args.bedrooms else 'Any'}")
-    print(f"  Amenities  : {', '.join(amenities)}")
-    print(f"  Model      : {args.model}")
+    print("  Starting search with:")
+    print(f"  City       : {config['city']}")
+    print(f"  Budget     : ${config['min_price']:,} – ${config['max_price']:,}/mo")
+    print(f"  Bedrooms   : {config['bedrooms'] if config['bedrooms'] else 'Any'}")
+    print(f"  Amenities  : {', '.join(config['amenities'])}")
+    print(f"  Model      : {config['model']}")
     print("═" * 55)
 
     # 1. Scrape
     listings = scrape_craigslist(
-        city=args.city,
-        max_price=args.max_price,
-        min_price=args.min_price,
-        bedrooms=args.bedrooms,
-        limit=args.limit,
+        city=config["city"],
+        max_price=config["max_price"],
+        min_price=config["min_price"],
+        bedrooms=config["bedrooms"],
+        limit=20,
     )
 
     if not listings:
         print("❌  No listings found. Try adjusting your price range or city.")
         sys.exit(1)
 
-    # 2. Ask Ollama
-    prompt = build_prompt(listings, amenities, args.max_price, args.min_price)
-    top3 = query_ollama(prompt, model=args.model)
+    # 2. Hard budget filter
+    listings = filter_by_budget(listings, config["max_price"], config["min_price"])
+    if not listings:
+        print("❌  All listings were outside your budget after filtering.")
+        sys.exit(1)
+
+    # 3. Ask Ollama
+    prompt = build_prompt(listings, config["amenities"], config["max_price"], config["min_price"])
+    top3 = query_ollama(prompt, model=config["model"])
 
     if not top3:
         print("❌  Ollama returned no results.")
         sys.exit(1)
 
-    # 3. Print summary to terminal
+    # 4. Final budget check — reject anything Ollama snuck in over budget
+    top3 = [
+        apt for apt in top3
+        if (extract_price_value(apt.get("price", "")) or 0) <= config["max_price"]
+    ]
+    if not top3:
+        print("❌  No results within budget after AI filtering.")
+        sys.exit(1)
+
+    # 5. Print summary to terminal
     print("\n" + "─" * 55)
     print("  TOP 3 APARTMENTS")
     print("─" * 55)
@@ -544,18 +641,18 @@ def main():
         print(f"      ✅ Has    : {', '.join(matched) if matched else 'None confirmed'}")
         print(f"      ❌ Missing: {', '.join(missing) if missing else 'None — all found!'}")
 
-    # 4. Generate PDF
+    # 6. Generate PDF
     print("\n📄  Generating PDF report...")
     generate_pdf(
         top3=top3,
-        amenities=amenities,
-        city=args.city,
-        max_price=args.max_price,
-        min_price=args.min_price,
-        output_path=args.output,
+        amenities=config["amenities"],
+        city=config["city"],
+        max_price=config["max_price"],
+        min_price=config["min_price"],
+        output_path=config["output"],
     )
 
-    print("\n🎉  Done! Open your report: " + args.output)
+    print("\n🎉  Done! Open your report: " + config["output"])
     print("═" * 55 + "\n")
 
 
