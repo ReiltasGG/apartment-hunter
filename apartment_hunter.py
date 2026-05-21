@@ -556,17 +556,9 @@ def prompt_user() -> dict:
             break
         print("    Please enter at least one amenity.")
 
-    # Model
-    print(f"\n🤖  Ollama model to use? (press Enter for default: gemma4:e4b): ", end="")
-    model_raw = input("").strip()
-    model = model_raw if model_raw else "gemma4:e4b"
+    model = "gemma4:e4b"
 
-    # Output filename
-    print(f"📄  Output PDF filename? (press Enter for default: apartment_report.pdf): ", end="")
-    output_raw = input("").strip()
-    output = output_raw if output_raw else "apartment_report.pdf"
-    if not output.endswith(".pdf"):
-        output += ".pdf"
+    output = "apartment_report.pdf"
 
     return {
         "city": city,
