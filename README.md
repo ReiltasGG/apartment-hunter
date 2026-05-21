@@ -65,8 +65,6 @@ You'll be prompted for:
 - **Max budget** — maximum monthly rent (strictly enforced)
 - **Bedrooms** — optional bedroom count filter
 - **Amenities** — comma-separated list of what you want (e.g. `gym, parking, in-unit laundry, pet friendly`)
-- **Model** — Ollama model to use (defaults to `gemma4:e4b`)
-- **Output filename** — what to name the PDF (defaults to `apartment_report.pdf`)
 
 ---
 
