@@ -1,0 +1,6 @@
+venv/
+*.pdf
+__pycache__/
+*.pyc
+ollama_raw.txt
+.DS_Store
