@@ -1,4 +1,4 @@
-# 🏠 Apartment Hunter CLI
+# Apartment Hunter CLI
 
 A terminal-based apartment hunter powered by **Ollama + Gemma 4**. Scrapes Craigslist listings,
 uses a local AI model to rank them against your amenity wishlist and budget, and outputs a clean
